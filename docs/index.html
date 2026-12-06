@@ -95,6 +95,31 @@ details.srcs summary{cursor:pointer;font-weight:600}
 .fact .so span{font-size:11.5px;color:var(--sub);background:#f1f3f6;border-radius:6px;padding:0 7px}
 .zd{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;color:var(--fact);border:1px solid currentColor;border-radius:99px;padding:0 8px;vertical-align:2px;margin-left:6px}
 .legend-types{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mute);margin-bottom:10px}
+.live{background:linear-gradient(135deg,#1772f6,#5b4cf0);color:#fff;border-radius:18px;padding:22px 24px;margin:22px 0 4px;box-shadow:0 10px 30px rgba(23,114,246,.18)}
+.live h2{margin:0 0 4px;font-size:19px}
+.live p{margin:0 0 14px;color:#dfe8ff;font-size:14px}
+.live form{display:flex;gap:10px;flex-wrap:wrap}
+.live input{flex:1;min-width:220px;border:0;border-radius:10px;padding:11px 14px;font-size:15px;outline:none}
+.live button{border:0;border-radius:10px;padding:0 20px;font-size:15px;font-weight:700;background:#ffd166;color:#1a1d23;cursor:pointer;min-height:44px}
+.live .picks{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;font-size:13px;align-items:center}
+.live .picks a{color:#fff;background:rgba(255,255,255,.16);border-radius:99px;padding:2px 10px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.live .picks a:hover{background:rgba(255,255,255,.3);text-decoration:none}
+.live .picks .lb{color:#dfe8ff}
+.live .left{font-size:12px;color:#c9d7ff;margin-top:10px}
+.prog{max-width:640px;margin:40px auto;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:26px 28px}
+.prog h1{font-size:20px;line-height:1.5;margin:0 0 18px}
+.prog ol{list-style:none;padding:0;margin:0}
+.prog li{display:flex;gap:12px;align-items:center;padding:9px 0;color:var(--mute)}
+.prog li i{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);flex:none;display:grid;place-items:center;font-style:normal;font-size:12px}
+.prog li.on{color:var(--ink);font-weight:600}
+.prog li.on i{border-color:var(--brand);border-top-color:transparent;animation:spin .8s linear infinite}
+.prog li.ok{color:var(--sub)}
+.prog li.ok i{background:var(--c2);border-color:var(--c2);color:#fff}
+.prog .err{color:var(--value);margin-top:14px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.pending{color:var(--mute);font-size:14px;display:flex;gap:10px;align-items:center}
+.pending i{width:16px;height:16px;border-radius:50%;border:2px solid var(--brand);border-top-color:transparent;animation:spin .8s linear infinite}
+.livetag{font-size:11.5px;font-weight:700;color:#fff;background:var(--c2);border-radius:99px;padding:0 8px;margin-left:6px;vertical-align:3px}
 footer{color:var(--mute);font-size:12.5px;padding:30px 0 50px;border-top:1px solid var(--line);margin-top:30px}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:22px}
 .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px}
@@ -131,11 +156,15 @@ footer{color:var(--mute);font-size:12.5px;padding:30px 0 50px;border-top:1px sol
   数据来自知乎开放平台（热榜、问题回答、知乎搜索、知乎直答接口），立场分析基于回答摘要，由大模型离线生成，事实核查由知乎直答完成；所有观点都标注了出处编号，可点回知乎原回答核对。观点罗盘不替代原回答，欢迎去知乎读全文、写回答。
 </div></footer>
 <script>
+const LIVE_API = '';
 const COLORS = ['var(--c0)','var(--c1)','var(--c2)','var(--c3)','var(--c4)'];
 const TYPE = {'事实分歧':'var(--fact)','价值分歧':'var(--value)','定义分歧':'var(--def)'};
 const app = document.getElementById('app'), tip = document.getElementById('tip');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const cache = {};
+// 实时分析后端：同源部署时为空；GitHub Pages 上指向线上服务
+const API = location.hostname.endsWith('github.io') ? LIVE_API : '';
+let LIVE = null;
 const getJSON = u => cache[u] ??= fetch(u).then(r => r.json());
 
 function shares(camps){
@@ -172,6 +201,13 @@ async function home(){
       <div class="stat"><b>${list.reduce((a,q)=>a+q.refs,0)}</b><span>处出处引用，全部可点回原回答</span></div>
     </div>
   </section>
+  <section class="live" id="live" hidden>
+    <h2>🔍 分析任意一个知乎问题</h2>
+    <p>粘贴问题链接，或输入关键词找问题。AI 现场读取回答、梳理立场，再请知乎直答核查事实，约 1 分钟出结果。</p>
+    <form id="lf"><input id="lq" placeholder="https://www.zhihu.com/question/…  或  关键词，如：AI 剧 人脸" autocomplete="off"><button>生成罗盘</button></form>
+    <div class="picks" id="picks"></div>
+    <div class="left" id="left"></div>
+  </section>
   <div class="sec-title">今日热榜 · 已分析 ${list.length} 个问题</div>
   <div class="grid">${list.map(q => `
     <a class="qcard" href="#/q/${q.id}">
@@ -191,6 +227,60 @@ async function home(){
     <div><h4>🧭 只画结构，不下结论</h4><p>罗盘不替你判断谁对，只帮你看清有几派、分歧在哪；想深入，就回知乎读全文、写回答。</p></div>
   </div>`;
   window.scrollTo(0,0);
+  setupLive();
+}
+
+async function setupLive(){
+  LIVE ??= fetch(API + '/api/health').then(r => r.ok ? r.json() : null).catch(() => null);
+  const h = await LIVE, box = document.getElementById('live');
+  if (!h || !box) return;
+  box.hidden = false;
+  document.getElementById('left').textContent = `今日还可实时分析 ${h.left} 个新问题；已分析过的问题秒开。`;
+  const picks = document.getElementById('picks');
+  const showPicks = (label, qs) => picks.innerHTML = `<span class="lb">${label}</span>` + qs.map(q => `<a href="#/live/${q.id}?t=${encodeURIComponent(q.title)}" title="${esc(q.title)}">${q.done?'✓ ':''}${esc(q.title.length>22?q.title.slice(0,22)+'…':q.title)}</a>`).join('');
+  fetch(API + '/api/hot').then(r => r.json()).then(qs => showPicks('试试今日热榜：', qs.filter(q => !q.done).slice(0, 6))).catch(() => {});
+  document.getElementById('lf').onsubmit = async e => {
+    e.preventDefault();
+    const v = document.getElementById('lq').value.trim();
+    if (!v) return;
+    const m = v.match(/question\/(\d+)/) || v.match(/^(\d{6,})$/);
+    if (m) { location.hash = `#/live/${m[1]}`; return; }
+    picks.innerHTML = '<span class="lb">搜索中…</span>';
+    const qs = await fetch(API + '/api/search?q=' + encodeURIComponent(v)).then(r => r.json()).catch(() => []);
+    qs.length ? showPicks('找到这些问题，点一个开始：', qs.slice(0, 8)) : picks.innerHTML = '<span class="lb">没找到相关问题，换个关键词，或直接粘贴问题链接</span>';
+  };
+}
+
+const STEPS = [['answers','读取问题下的回答'],['llm','大模型梳理立场'],['verify','逐条校验出处编号'],['facts','知乎直答核查事实']];
+async function live(qid, title){
+  document.title = '分析中 · 观点罗盘';
+  app.innerHTML = `<a class="back" href="#/">← 返回热榜</a><div class="prog"><h1 id="pt">${esc(title || '知乎问题 ' + qid)}</h1><ol>${STEPS.map(([k,t])=>`<li id="st-${k}"><i></i><span>${t}</span></li>`).join('')}</ol><div class="err" id="perr"></div></div>`;
+  const mark = k => { let hit = false; for (const [s] of STEPS) { const li = document.getElementById('st-'+s); if (!li) continue; if (s === k) { hit = true; li.className = 'on'; } else if (!hit) { li.className = 'ok'; li.querySelector('i').textContent = '✓'; } } };
+  const r = await fetch(`${API}/api/analyze?q=${qid}&title=${encodeURIComponent(title || '')}`);
+  const rd = r.body.getReader(), dec = new TextDecoder();
+  let buf = '', doc = null;
+  for (;;) {
+    const { value, done } = await rd.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const ev = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
+      if (!location.hash.includes(qid)) return;
+      if (ev.step === 'error') { const e = document.getElementById('perr'); if (e) e.textContent = ev.msg; else alert(ev.msg); return; }
+      if (ev.step === 'title') { const t = document.getElementById('pt'); if (t) t.textContent = ev.title; }
+      if (['answers','llm','verify'].includes(ev.step)) mark(ev.step); if (ev.step === 'llm') { const sp = document.querySelector('#st-llm span'); if (sp) sp.textContent = ev.msg + '（约 30–60 秒）'; }
+      if (ev.step === 'result') { doc = ev.doc; cache[`data/${qid}.json`] = Promise.resolve(doc); history.replaceState(null, '', `#/q/${qid}`); render(doc, !ev.cached && !doc.facts); }
+      if (ev.step === 'done' && ev.facts && doc && !doc.facts) { doc.facts = ev.facts; const slot = document.getElementById('factsSlot'); if (slot) slot.outerHTML = factsHTML(doc); }
+    }
+  }
+}
+
+function factsHTML(d){
+  return `<div class="panel facts">
+    <h2>🔎 事实核查 <span class="zd">知乎直答</span></h2><p class="hint">争论里涉及事实的部分，交给知乎直答检索核实；价值分歧没有标准答案，留给你自己判断。核查于 ${esc(d.facts.at)}</p>
+    <div class="fg">${d.facts.items.map(f=>`<div class="fact"><div class="q">${esc(f.question)}</div><p>${esc(f.finding)}</p><div class="so">${(f.sources||[]).map(x=>`<span>${esc(x)}</span>`).join('')}</div></div>`).join('')}</div>
+  </div>`;
 }
 
 function donut(camps){
@@ -209,7 +299,14 @@ function donut(camps){
 }
 
 async function detail(id){
-  const d = await getJSON(`data/${id}.json`);
+  let d;
+  try { d = await getJSON(`data/${id}.json`); } catch (e) { d = null; }
+  if (!d || !d.result) { delete cache[`data/${id}.json`]; d = await getJSON(`${API}/api/doc?id=${id}`); }
+  if (!d || !d.result) throw new Error('还没有分析过这个问题');
+  render(d);
+}
+
+function render(d, factsPending){
   const R = d.result, items = Object.fromEntries(d.items.map(it => [it.id, it]));
   const campIdx = Object.fromEntries(R.camps.map((c,i)=>[c.name,i]));
   const refs = rs => (rs||[]).filter(r=>items[r]).map(r => `<a class="ref" href="${esc(items[r].url)}" target="_blank" rel="noopener" data-ref="${r}">${r}</a>`).join('');
@@ -221,7 +318,7 @@ async function detail(id){
   <a class="back" href="#/">← 返回热榜</a>
   <div class="qhead">
     <h1>${esc(d.title)}</h1>
-    <div class="src"><a href="${esc(d.question)}" target="_blank" rel="noopener">在知乎查看原问题 ↗</a> · 分析了 ${d.items.length} 条回答摘要${d.total_answers?`（问题共 ${d.total_answers} 个回答）`:''} · ${assigned.size} 条归入阵营 · 生成于 ${esc(d.analyzed_at)}</div>
+    <div class="src">${d.live?'<span class="livetag">实时生成</span> ':''}<a href="${esc(d.question)}" target="_blank" rel="noopener">在知乎查看原问题 ↗</a> · 分析了 ${d.items.length} 条回答摘要${d.total_answers?`（问题共 ${d.total_answers} 个回答）`:''} · ${assigned.size} 条归入阵营 · 生成于 ${esc(d.analyzed_at)}</div>
   </div>
   <div class="essence"><div class="k">这个问题本质在争</div><p>${esc(R.one_line)}</p></div>
 
@@ -263,10 +360,7 @@ async function detail(id){
     </div>
   </div>
 
-  ${d.facts?`<div class="panel facts">
-    <h2>🔎 事实核查 <span class="zd">知乎直答</span></h2><p class="hint">争论里涉及事实的部分，交给知乎直答检索核实；价值分歧没有标准答案，留给你自己判断。核查于 ${esc(d.facts.at)}</p>
-    <div class="fg">${d.facts.items.map(f=>`<div class="fact"><div class="q">${esc(f.question)}</div><p>${esc(f.finding)}</p><div class="so">${(f.sources||[]).map(x=>`<span>${esc(x)}</span>`).join('')}</div></div>`).join('')}</div>
-  </div>`:''}
+  ${d.facts ? factsHTML(d) : factsPending ? `<div class="panel" id="factsSlot"><div class="pending"><i></i>知乎直答正在检索资料、核查事实分歧，稍等片刻会出现在这里…</div></div>` : ''}
 
   <div class="panel">
     <details class="srcs"><summary>📚 全部出处：${d.items.length} 条回答摘要</summary>
@@ -285,8 +379,8 @@ async function detail(id){
 
 function route(){
   tip.style.display='none';
-  const m = location.hash.match(/^#\/q\/(\d+)/);
-  (m ? detail(m[1]) : home()).catch(e => app.innerHTML = `<p style="padding:40px 0">加载失败：${esc(e.message)}</p>`);
+  const m = location.hash.match(/^#\/q\/(\d+)/), lv = location.hash.match(/^#\/live\/(\d+)(?:\?t=(.*))?/);
+  (lv ? live(lv[1], lv[2] ? decodeURIComponent(lv[2]) : '') : m ? detail(m[1]) : home()).catch(e => app.innerHTML = `<p style="padding:40px 0">加载失败：${esc(e.message)}</p>`);
 }
 addEventListener('hashchange', route);
 route();

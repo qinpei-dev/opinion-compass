@@ -6,3 +6,6 @@ scripts/out/
 *.mp4
 *.webm
 !docs/demo.mp4
+server/cache/
+*.zip
+build/
