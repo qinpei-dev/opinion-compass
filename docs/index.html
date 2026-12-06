@@ -87,6 +87,13 @@ details.srcs summary{cursor:pointer;font-weight:600}
 .srcs li{display:flex;gap:10px;padding:8px 0;border-top:1px dashed var(--line);font-size:13.5px;color:#2c313a;scroll-margin-top:80px}
 .srcs li.hl{background:#fff8d9}
 .srcs .id{flex:none;width:40px;font-weight:700;color:var(--brand)}
+.facts .fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.fact{border:1px solid var(--line);border-top:3px solid var(--fact);border-radius:12px;padding:14px 16px;background:#fcfdff}
+.fact .q{font-weight:700;margin-bottom:6px}
+.fact p{margin:0;font-size:14px;color:#2c313a}
+.fact .so{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}
+.fact .so span{font-size:11.5px;color:var(--sub);background:#f1f3f6;border-radius:6px;padding:0 7px}
+.zd{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;color:var(--fact);border:1px solid currentColor;border-radius:99px;padding:0 8px;vertical-align:2px;margin-left:6px}
 .legend-types{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mute);margin-bottom:10px}
 footer{color:var(--mute);font-size:12.5px;padding:30px 0 50px;border-top:1px solid var(--line);margin-top:30px}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:22px}
@@ -95,14 +102,14 @@ footer{color:var(--mute);font-size:12.5px;padding:30px 0 50px;border-top:1px sol
 .stat span{font-size:12.5px;color:var(--mute)}
 .types{display:flex;gap:6px;flex-wrap:wrap}
 .types .badge{font-size:11px;padding:0 7px}
-.trust{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding-bottom:44px}
+.trust{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;padding-bottom:44px}
 .trust div{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:16px 18px}
 .trust h4{margin:0 0 6px;font-size:15px}
 .trust p{margin:0;font-size:13.5px;color:var(--sub)}
 .hero{position:relative}
 .hero-art{position:absolute;right:0;top:34px;width:190px;height:190px;opacity:.95}
 .hero h1,.hero p{position:relative;z-index:1}
-@media (max-width:860px){.hero-art{display:none}}
+@media (max-width:860px){.hero-art{display:none}.trust{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:700px){
   .stats{grid-template-columns:repeat(2,1fr)}
   .trust{grid-template-columns:1fr}
@@ -121,7 +128,7 @@ footer{color:var(--mute);font-size:12.5px;padding:30px 0 50px;border-top:1px sol
 <main id="app" class="wrap"></main>
 <div class="tip" id="tip"></div>
 <footer><div class="wrap">
-  数据来自知乎开放平台（热榜、问题回答、知乎搜索接口），分析基于回答摘要，由大模型离线生成；所有观点都标注了出处编号，可点回知乎原回答核对。观点罗盘不替代原回答，欢迎去知乎读全文、写回答。
+  数据来自知乎开放平台（热榜、问题回答、知乎搜索、知乎直答接口），立场分析基于回答摘要，由大模型离线生成，事实核查由知乎直答完成；所有观点都标注了出处编号，可点回知乎原回答核对。观点罗盘不替代原回答，欢迎去知乎读全文、写回答。
 </div></footer>
 <script>
 const COLORS = ['var(--c0)','var(--c1)','var(--c2)','var(--c3)','var(--c4)'];
@@ -157,7 +164,7 @@ async function home(){
     </svg>
     <h1>热榜上吵成一团？<br><em>AI 帮你读完全部回答</em>，画出这场讨论的观点地图。</h1>
     <p>观点罗盘读完一个知乎问题下的上百条回答，告诉你：这里分成了哪几派、各派凭什么、真正的分歧在哪、大家其实同意什么、还有什么角度没人说。每条结论都能点回原回答。</p>
-    <div class="how"><span><b>1</b>读取问题下 ≤100 条回答</span><span><b>2</b>大模型聚类立场</span><span><b>3</b>区分事实 / 价值 / 定义分歧</span><span><b>4</b>逐条校验出处编号</span></div>
+    <div class="how"><span><b>1</b>读取问题下 ≤100 条回答</span><span><b>2</b>大模型聚类立场</span><span><b>3</b>区分事实 / 价值 / 定义分歧</span><span><b>4</b>逐条校验出处编号</span><span><b>5</b>知乎直答核查事实</span></div>
     <div class="stats">
       <div class="stat"><b>${list.length}</b><span>个热榜争议问题</span></div>
       <div class="stat"><b>${list.reduce((a,q)=>a+q.n,0)}</b><span>条知乎回答被读完</span></div>
@@ -173,13 +180,14 @@ async function home(){
       <div class="chips">${q.camps.map((c,i)=>`<span class="chip"><span class="dot" style="background:${COLORS[i%5]}"></span>${esc(c.name)}</span>`).join('')}</div>
       <div class="ess">${esc(q.one_line)}</div>
       <div class="types">${[...new Set(q.types)].map(t=>`<span class="badge" style="background:${TYPE[t]||'#888'}">${esc(t)}</span>`).join('')}</div>
-      <div class="meta"><span>分析 ${q.n} 条回答</span><span>${q.camps.length} 个阵营</span><span>${esc(q.analyzed_at.slice(5,10))}</span></div>
+      <div class="meta"><span>分析 ${q.n} 条回答</span><span>${q.camps.length} 个阵营</span><span>${esc(q.analyzed_at.slice(5,10))}</span>${q.facts?'<span>✓ 直答核查</span>':''}</div>
     </a>`).join('')}
   </div>
   <div class="sec-title">为什么可信</div>
   <div class="trust">
     <div><h4>📎 每条观点都有出处</h4><p>论据和共识都挂着回答编号，悬停看摘要，点击回到知乎原回答，读者可以自己核对。</p></div>
     <div><h4>🛡️ 编号逐条校验</h4><p>大模型给出的引用编号会和真实回答逐个比对，不存在的编号直接删掉，没有出处的论据不展示。</p></div>
+    <div><h4>🔎 事实交给知乎直答</h4><p>「事实分歧」会再交给知乎直答检索核实，标出哪些已有定论、哪些还不能确认，并注明出处。</p></div>
     <div><h4>🧭 只画结构，不下结论</h4><p>罗盘不替你判断谁对，只帮你看清有几派、分歧在哪；想深入，就回知乎读全文、写回答。</p></div>
   </div>`;
   window.scrollTo(0,0);
@@ -254,6 +262,11 @@ async function detail(id){
       </div>
     </div>
   </div>
+
+  ${d.facts?`<div class="panel facts">
+    <h2>🔎 事实核查 <span class="zd">知乎直答</span></h2><p class="hint">争论里涉及事实的部分，交给知乎直答检索核实；价值分歧没有标准答案，留给你自己判断。核查于 ${esc(d.facts.at)}</p>
+    <div class="fg">${d.facts.items.map(f=>`<div class="fact"><div class="q">${esc(f.question)}</div><p>${esc(f.finding)}</p><div class="so">${(f.sources||[]).map(x=>`<span>${esc(x)}</span>`).join('')}</div></div>`).join('')}</div>
+  </div>`:''}
 
   <div class="panel">
     <details class="srcs"><summary>📚 全部出处：${d.items.length} 条回答摘要</summary>

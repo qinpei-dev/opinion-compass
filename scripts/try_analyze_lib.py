@@ -71,3 +71,20 @@ SYSTEM = """你是知乎讨论分析师。根据给定问题下的回答摘要�
 }
 阵营 2-5 个；与主题无关或纯情绪的回答可以不归入任何阵营。"""
 
+
+
+def zhida(prompt):
+    """知乎直答：POST /v1/chat/completions，返回完整响应体。"""
+    req = urllib.request.Request(
+        f"{ZHIHU}/v1/chat/completions",
+        data=json.dumps(
+            {"model": "zhida-thinking-1p5", "messages": [{"role": "user", "content": prompt}], "stream": False}
+        ).encode(),
+        headers={
+            "Authorization": f"Bearer {ENV['ZHIHU_ACCESS_SECRET'].strip()}",
+            "X-Request-Timestamp": str(int(time.time())),
+            "Content-Type": "application/json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=300) as r:
+        return json.load(r)

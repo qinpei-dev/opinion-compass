@@ -98,6 +98,12 @@ with sync_playwright() as p:
     glide(page, gb["x"] + gb["width"] / 2, gb["y"] + gb["height"] / 2)
     cap(page, "看到盲区？一键去知乎补写这个角度，把讨论引回社区", 3200)
 
+    page.evaluate("document.querySelector('.facts').scrollIntoView({behavior:'smooth', block:'center'})")
+    page.wait_for_timeout(1200)
+    fb = page.locator(".facts .fact").first.bounding_box()
+    glide(page, fb["x"] + fb["width"] / 2, fb["y"] + 40)
+    cap(page, "事实分歧交给知乎直答检索核查：哪些已有定论、哪些还不能确认，都注明出处", 4200)
+
     page.evaluate("document.querySelector('.srcs').scrollIntoView({behavior:'smooth', block:'center'})")
     page.wait_for_timeout(1000)
     sb = page.locator(".srcs summary").bounding_box()
