@@ -1,6 +1,7 @@
 """用 Playwright 录演示视频。python -X utf8 scripts/record_demo.py <站点URL> <问题ID>"""
 
 import shutil
+import time
 import subprocess
 import sys
 from pathlib import Path
@@ -55,12 +56,35 @@ with sync_playwright() as p:
     )
     ctx.add_init_script(OVERLAY)
     page = ctx.new_page()
+    T_START = time.time()
     page.goto(SITE)
     page.wait_for_selector(".qcard")
     page.mouse.move(640, 300)
     cap(page, "观点罗盘：AI 读完知乎热门问题下的上百条回答，画出这场讨论的观点地图", 3500)
-    cap(page, "首页列出今日热榜上有争议的问题，彩色条是立场分布", 2500)
-    scroll(page, 420)
+    T0 = T_START
+    page.locator("#picks a").first.wait_for(timeout=20000)
+    page.evaluate("document.getElementById('live').scrollIntoView({behavior:'smooth', block:'center'})")
+    page.wait_for_timeout(1200)
+    cap(page, "任意知乎问题都能现场分析：粘贴链接、输入关键词，或点一个今日热榜", 3500)
+    pick = page.locator("#picks a").first
+    pb = pick.bounding_box()
+    glide(page, pb["x"] + 40, pb["y"] + pb["height"] / 2)
+    page.wait_for_timeout(500)
+    pick.click()
+    page.wait_for_selector(".prog")
+    cap(page, "现场读取回答 → 大模型梳理立场 → 校验出处 → 知乎直答核查", 6000)
+    cut_a = time.time() - T0
+    page.wait_for_selector(".essence", timeout=240000)
+    cut_b = time.time() - T0 - 0.5
+    cap(page, "约 1 分钟生成观点罗盘（等待部分已快进）", 3500)
+    page.wait_for_selector(".facts", timeout=240000)
+    page.evaluate("document.querySelector('.facts').scrollIntoView({behavior:'smooth', block:'center'})")
+    page.wait_for_timeout(1200)
+    cap(page, "随后知乎直答完成事实核查，结果缓存，再打开秒开", 3500)
+    page.goto(SITE)
+    page.wait_for_selector(".qcard")
+    cap(page, "首页还预置了今日热榜上的争议问题，彩色条是立场分布", 2500)
+    scroll(page, 900)
     page.wait_for_timeout(800)
     card = page.locator(f'a[href="#/q/{QID}"]')
     card.scroll_into_view_if_needed()
@@ -129,8 +153,11 @@ with sync_playwright() as p:
     browser.close()
 
 shutil.copy(main_path, TMP / "main.webm")
+# 剪掉等待大模型的那段
+vf = f"select='not(between(t,{cut_a:.2f},{cut_b:.2f}))',setpts=N/FRAME_RATE/TB,scale=1920:1080:flags=lanczos,format=yuv420p"
+print("cut", round(cut_a, 1), round(cut_b, 1))
 subprocess.run(
-    ["ffmpeg", "-y", "-loglevel", "error", "-i", str(TMP / "main.webm"), "-vf", "scale=1920:1080:flags=lanczos,format=yuv420p",
+    ["ffmpeg", "-y", "-loglevel", "error", "-i", str(TMP / "main.webm"), "-vf", vf,
      "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-movflags", "+faststart", str(ROOT / "观点罗盘-演示.mp4")],
     check=True,
 )
