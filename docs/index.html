@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>观点罗盘</title>
+<meta name="description" content="AI 读完知乎热门问题下的回答，梳理出立场阵营、真正的分歧、共识和盲区，每条观点都能点回原回答。">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{
+  --bg:#f6f7f9; --card:#fff; --ink:#1a1d23; --sub:#5b6270; --mute:#8a909c; --line:#e6e8ec;
+  --brand:#1772f6; --brand-soft:#e8f1fe;
+  --c0:#1772f6; --c1:#f0663b; --c2:#12a37f; --c3:#9a5cf0; --c4:#d99a00;
+  --fact:#1772f6; --value:#e0523a; --def:#8a52e6;
+  --r:14px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif}
+a{color:var(--brand);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:980px;margin:0 auto;padding:0 16px}
+header.top{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+header.top .wrap{display:flex;align-items:center;gap:10px;height:56px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:18px;color:var(--ink)}
+.logo:hover{text-decoration:none}
+.logo svg{width:28px;height:28px}
+header.top .tag{margin-left:auto;font-size:13px;color:var(--mute)}
+.hero{padding:44px 0 26px}
+.hero h1{font-size:30px;line-height:1.35;margin:0 0 12px;letter-spacing:.5px}
+.hero h1 em{font-style:normal;color:var(--brand)}
+.hero p{margin:0;color:var(--sub);font-size:16px;max-width:720px}
+.how{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.how span{background:#fff;border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px;color:var(--sub)}
+.how b{color:var(--brand);margin-right:4px}
+.sec-title{font-size:13px;font-weight:600;color:var(--mute);letter-spacing:2px;margin:26px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;padding-bottom:40px}
+.qcard{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:10px;color:inherit;transition:transform .15s,box-shadow .15s}
+.qcard:hover{text-decoration:none;transform:translateY(-2px);box-shadow:0 8px 24px rgba(20,40,80,.08)}
+.qcard h3{margin:0;font-size:16px;line-height:1.5}
+.qcard .ess{color:var(--sub);font-size:13.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.qcard .meta{font-size:12px;color:var(--mute);display:flex;gap:12px;margin-top:auto}
+.bar{display:flex;height:8px;border-radius:99px;overflow:hidden;background:var(--line)}
+.bar i{display:block;height:100%}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:12px;padding:1px 8px;border-radius:99px;background:var(--bg);color:var(--sub);display:inline-flex;align-items:center;gap:5px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+/* detail */
+.back{display:inline-block;margin:22px 0 6px;font-size:14px}
+.qhead h1{font-size:24px;line-height:1.45;margin:6px 0 10px}
+.qhead .src{font-size:13px;color:var(--mute)}
+.essence{margin:18px 0;background:linear-gradient(135deg,#eaf2ff,#f4efff);border-radius:var(--r);padding:18px 20px}
+.essence .k{font-size:12px;font-weight:700;color:var(--brand);letter-spacing:2px}
+.essence p{margin:6px 0 0;font-size:17px;font-weight:600;line-height:1.6}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px;margin:14px 0}
+.panel h2{font-size:17px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
+.panel .hint{font-size:13px;color:var(--mute);margin:0 0 14px}
+.compass{display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+.compass svg{width:170px;height:170px;flex:none}
+.legend{flex:1;min-width:220px;display:flex;flex-direction:column;gap:8px}
+.legend a{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:14px}
+.legend .pct{margin-left:auto;color:var(--sub);font-variant-numeric:tabular-nums}
+.camps{display:grid;grid-template-columns:1fr;gap:14px}
+.camp{border:1px solid var(--line);border-left:5px solid var(--cc);border-radius:12px;padding:16px 18px;scroll-margin-top:70px}
+.camp .name{font-weight:700;font-size:16px;color:var(--cc);display:flex;align-items:center;gap:8px}
+.camp .name small{font-weight:400;color:var(--mute);font-size:12px}
+.camp .claim{margin:6px 0 10px;font-weight:600}
+.camp ul{margin:0;padding-left:18px}
+.camp li{margin:6px 0;color:#2c313a}
+.ref{display:inline-block;font-size:11.5px;line-height:18px;padding:0 6px;margin:0 2px;border-radius:5px;background:var(--brand-soft);color:var(--brand);font-weight:600;vertical-align:1px;position:relative;cursor:pointer}
+.ref:hover{background:var(--brand);color:#fff;text-decoration:none}
+.tip{position:fixed;z-index:50;max-width:340px;background:#1f2430;color:#eef1f6;font-size:13px;line-height:1.6;padding:10px 12px;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);pointer-events:none;display:none}
+.tip .h{color:#8fb8ff;font-size:12px;margin-bottom:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.dis{border-top:1px solid var(--line);padding:14px 0}
+.dis:first-of-type{border-top:0;padding-top:0}
+.dis .t{font-weight:600;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.badge{font-size:11.5px;padding:0 8px;border-radius:99px;color:#fff;font-weight:600;white-space:nowrap}
+.side{display:flex;gap:8px;margin-top:6px;font-size:14px;color:#2c313a}
+.side .who{flex:none;font-weight:600;color:var(--cc)}
+.cons li,.blind li{margin:8px 0}
+.blind li{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.blind .go{flex:none;font-size:12.5px;border:1px solid var(--brand);border-radius:99px;padding:1px 10px;white-space:nowrap}
+.blind .go:hover{background:var(--brand);color:#fff;text-decoration:none}
+details.srcs summary{cursor:pointer;font-weight:600}
+.srcs ol{padding-left:0;list-style:none;margin:12px 0 0;max-height:520px;overflow:auto}
+.srcs li{display:flex;gap:10px;padding:8px 0;border-top:1px dashed var(--line);font-size:13.5px;color:#2c313a;scroll-margin-top:80px}
+.srcs li.hl{background:#fff8d9}
+.srcs .id{flex:none;width:40px;font-weight:700;color:var(--brand)}
+.legend-types{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mute);margin-bottom:10px}
+footer{color:var(--mute);font-size:12.5px;padding:30px 0 50px;border-top:1px solid var(--line);margin-top:30px}
+@media (max-width:700px){
+  .hero h1{font-size:24px}
+  .two{grid-template-columns:1fr}
+  header.top .tag{display:none}
+  .compass{justify-content:center}
+}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="logo" href="#/"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#1772f6"/><circle cx="16" cy="16" r="10.5" fill="none" stroke="#fff" stroke-width="1.5" opacity=".5"/><path d="M16 5l3.2 11H12.8z" fill="#fff"/><path d="M16 27l-3.2-11h6.4z" fill="#ffb199"/><circle cx="16" cy="16" r="2" fill="#1772f6" stroke="#fff" stroke-width="1.2"/></svg>观点罗盘</a>
+  <span class="tag">知乎黑客松 S3 · 社区 × 知识发现</span>
+</div></header>
+<main id="app" class="wrap"></main>
+<div class="tip" id="tip"></div>
+<footer><div class="wrap">
+  数据来自知乎开放平台（热榜、问题回答、知乎搜索接口），分析基于回答摘要，由大模型离线生成；所有观点都标注了出处编号，可点回知乎原回答核对。观点罗盘不替代原回答，欢迎去知乎读全文、写回答。
+</div></footer>
+<script>
+const COLORS = ['var(--c0)','var(--c1)','var(--c2)','var(--c3)','var(--c4)'];
+const TYPE = {'事实分歧':'var(--fact)','价值分歧':'var(--value)','定义分歧':'var(--def)'};
+const app = document.getElementById('app'), tip = document.getElementById('tip');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const cache = {};
+const getJSON = u => cache[u] ??= fetch(u).then(r => r.json());
+
+function shares(camps){
+  const n = camps.map(c => Math.max(c.members?.length || 0, 1));
+  const t = n.reduce((a,b)=>a+b,0);
+  return n.map(x => x / t);
+}
+function bar(camps){
+  return `<div class="bar">${shares(camps).map((s,i)=>`<i style="width:${(s*100).toFixed(1)}%;background:${COLORS[i%5]}"></i>`).join('')}</div>`;
+}
+
+async function home(){
+  const list = await getJSON('data/index.json');
+  document.title = '观点罗盘 · 看懂知乎热榜上在吵什么';
+  app.innerHTML = `
+  <section class="hero">
+    <h1>热榜上吵成一团？<br><em>AI 帮你读完全部回答</em>，画出这场讨论的观点地图。</h1>
+    <p>观点罗盘读完一个知乎问题下的上百条回答，告诉你：这里分成了哪几派、各派凭什么、真正的分歧在哪、大家其实同意什么、还有什么角度没人说。每条结论都能点回原回答。</p>
+    <div class="how"><span><b>1</b>读取问题下 ≤100 条回答</span><span><b>2</b>大模型聚类立场</span><span><b>3</b>区分事实 / 价值 / 定义分歧</span><span><b>4</b>逐条校验出处编号</span></div>
+  </section>
+  <div class="sec-title">今日热榜 · 已分析 ${list.length} 个问题</div>
+  <div class="grid">${list.map(q => `
+    <a class="qcard" href="#/q/${q.id}">
+      <h3>${esc(q.title)}</h3>
+      ${bar(q.camps)}
+      <div class="chips">${q.camps.map((c,i)=>`<span class="chip"><span class="dot" style="background:${COLORS[i%5]}"></span>${esc(c.name)}</span>`).join('')}</div>
+      <div class="ess">${esc(q.one_line)}</div>
+      <div class="meta"><span>分析 ${q.n} 条回答</span><span>${q.camps.length} 个阵营</span><span>${esc(q.analyzed_at.slice(5,10))}</span></div>
+    </a>`).join('')}
+  </div>`;
+  window.scrollTo(0,0);
+}
+
+function donut(camps){
+  const s = shares(camps); let a = -Math.PI/2; const R=70, r=44, C=85;
+  const paths = s.map((v,i) => {
+    const a2 = a + v*2*Math.PI - (s.length>1?0.03:0);
+    const p = (ang,rad)=>[C+rad*Math.cos(ang), C+rad*Math.sin(ang)];
+    const [x1,y1]=p(a,R),[x2,y2]=p(a2,R),[x3,y3]=p(a2,r),[x4,y4]=p(a,r);
+    const big = a2-a > Math.PI ? 1 : 0;
+    const d = s.length===1 ? `M${C} ${C-R}A${R} ${R} 0 1 1 ${C-0.01} ${C-R}L${C-0.01} ${C-r}A${r} ${r} 0 1 0 ${C} ${C-r}Z`
+      : `M${x1} ${y1}A${R} ${R} 0 ${big} 1 ${x2} ${y2}L${x3} ${y3}A${r} ${r} 0 ${big} 0 ${x4} ${y4}Z`;
+    a += v*2*Math.PI;
+    return `<path d="${d}" fill="${COLORS[i%5]}"/>`;
+  }).join('');
+  return `<svg viewBox="0 0 170 170">${paths}<text x="85" y="82" text-anchor="middle" font-size="12" fill="#8a909c">立场分布</text><text x="85" y="102" text-anchor="middle" font-size="18" font-weight="700" fill="#1a1d23">${camps.length} 派</text></svg>`;
+}
+
+async function detail(id){
+  const d = await getJSON(`data/${id}.json`);
+  const R = d.result, items = Object.fromEntries(d.items.map(it => [it.id, it]));
+  const campIdx = Object.fromEntries(R.camps.map((c,i)=>[c.name,i]));
+  const refs = rs => (rs||[]).filter(r=>items[r]).map(r => `<a class="ref" href="${esc(items[r].url)}" target="_blank" rel="noopener" data-ref="${r}">${r}</a>`).join('');
+  const linkText = t => esc(t).replace(/A\d+/g, r => items[r] ? refs([r]) : r);
+  const s = shares(R.camps);
+  const assigned = new Set(R.camps.flatMap(c=>c.members||[]));
+  document.title = `${d.title} · 观点罗盘`;
+  app.innerHTML = `
+  <a class="back" href="#/">← 返回热榜</a>
+  <div class="qhead">
+    <h1>${esc(d.title)}</h1>
+    <div class="src"><a href="${esc(d.question)}" target="_blank" rel="noopener">在知乎查看原问题 ↗</a> · 分析了 ${d.items.length} 条回答摘要${d.total_answers?`（问题共 ${d.total_answers} 个回答）`:''} · ${assigned.size} 条归入阵营 · 生成于 ${esc(d.analyzed_at)}</div>
+  </div>
+  <div class="essence"><div class="k">这个问题本质在争</div><p>${esc(R.one_line)}</p></div>
+
+  <div class="panel">
+    <h2>🧭 立场罗盘</h2><p class="hint">按每派包含的回答数计算占比，点击跳到对应阵营</p>
+    <div class="compass">${donut(R.camps)}
+      <div class="legend">${R.camps.map((c,i)=>`<a href="#camp-${i}" data-jump="camp-${i}"><span class="dot" style="background:${COLORS[i%5]};width:12px;height:12px"></span><span><b>${esc(c.name)}</b><br><span style="color:var(--sub);font-size:13px">${esc(c.claim)}</span></span><span class="pct">${Math.round(s[i]*100)}%</span></a>`).join('')}</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>🏕️ 各派观点</h2><p class="hint">角标是回答编号：悬停预览摘要，点击打开知乎原回答</p>
+    <div class="camps">${R.camps.map((c,i)=>`
+      <div class="camp" id="camp-${i}" style="--cc:${COLORS[i%5]}">
+        <div class="name">${esc(c.name)} <small>${(c.members||[]).length} 条回答 · ${Math.round(s[i]*100)}%</small></div>
+        <div class="claim">${esc(c.claim)}</div>
+        <ul>${c.arguments.map(a=>`<li>${esc(a.point)} ${refs(a.refs)}</li>`).join('')}</ul>
+      </div>`).join('')}
+    </div>
+  </div>
+
+  <div class="two">
+    <div class="panel">
+      <h2>⚡ 真正的分歧</h2><p class="hint">很多争吵不是谁对谁错，而是在争不同的东西</p>
+      <div class="legend-types">${Object.entries(TYPE).map(([k,v])=>`<span><span class="dot" style="background:${v}"></span> ${k}</span>`).join('')}</div>
+      ${R.disagreements.map(x=>`
+        <div class="dis"><div class="t"><span class="badge" style="background:${TYPE[x.type]||'#888'}">${esc(x.type)}</span>${esc(x.topic)}</div>
+        ${Object.entries(x.sides).map(([k,v])=>`<div class="side" style="--cc:${COLORS[(campIdx[k]??4)%5]}"><span class="who">${esc(k)}</span><span>${linkText(v)}</span></div>`).join('')}</div>`).join('')}
+    </div>
+    <div>
+      <div class="panel cons">
+        <h2>🤝 其实大家都同意</h2><p class="hint">各派之间的共同基础</p>
+        <ul>${R.consensus.map(c=>`<li>${esc(c.point)} ${refs(c.refs)}</li>`).join('')}</ul>
+      </div>
+      <div class="panel blind">
+        <h2>🔦 还没人说的角度</h2><p class="hint">讨论里的盲区，也许正适合你来补一个回答</p>
+        <ul>${R.blind_spots.map(b=>`<li><span>${esc(b)}</span><a class="go" href="${esc(d.question)}" target="_blank" rel="noopener">去知乎写 ↗</a></li>`).join('')}</ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <details class="srcs"><summary>📚 全部出处：${d.items.length} 条回答摘要</summary>
+      <ol>${d.items.map(it=>`<li id="src-${it.id}"><span class="id">${it.id}</span><span>${esc(it.summary)} <a href="${esc(it.url)}" target="_blank" rel="noopener">原回答 ↗</a></span></li>`).join('')}</ol>
+    </details>
+  </div>`;
+  window.scrollTo(0,0);
+  app.querySelectorAll('[data-jump]').forEach(a => a.onclick = e => { e.preventDefault(); document.getElementById(a.dataset.jump).scrollIntoView({behavior:'smooth'}); });
+  app.querySelectorAll('.ref').forEach(el => {
+    const it = items[el.dataset.ref];
+    el.onmouseenter = () => { tip.innerHTML = `<div class="h">${it.id}${it.author?` · ${esc(it.author)}`:''}${it.vote!=null?` · 赞同 ${it.vote}`:''} · 点击打开原回答</div>${esc(it.summary.length>220?it.summary.slice(0,220)+'…':it.summary)}`; tip.style.display='block'; };
+    el.onmousemove = e => { const w = tip.offsetWidth, h = tip.offsetHeight; tip.style.left = Math.min(e.clientX+14, innerWidth-w-10)+'px'; tip.style.top = (e.clientY+h+24 > innerHeight ? e.clientY-h-14 : e.clientY+16)+'px'; };
+    el.onmouseleave = () => tip.style.display='none';
+  });
+}
+
+function route(){
+  tip.style.display='none';
+  const m = location.hash.match(/^#\/q\/(\d+)/);
+  (m ? detail(m[1]) : home()).catch(e => app.innerHTML = `<p style="padding:40px 0">加载失败：${esc(e.message)}</p>`);
+}
+addEventListener('hashchange', route);
+route();
+</script>
+</body>
+</html>

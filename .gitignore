@@ -1,0 +1,8 @@
+.env
+.env.*
+__pycache__/
+scripts/out/
+.claude/
+*.mp4
+*.webm
+!docs/demo.mp4
