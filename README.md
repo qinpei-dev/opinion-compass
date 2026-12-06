@@ -4,7 +4,7 @@
 
 知乎黑客松 S3 · 湾区共创季参赛作品（赛道：社区 × 知识发现）。
 
-**在线体验**：https://qinpei-dev.github.io/opinion-compass/
+**在线体验**：https://qinpei-dev.github.io/opinion-compass/　·　**演示视频**：https://qinpei-dev.github.io/opinion-compass/demo.mp4
 
 观点罗盘读完一个知乎热门问题下的上百条回答，告诉你：这里分成了哪几派、各派凭什么、真正的分歧在哪（事实 / 价值 / 定义）、大家其实同意什么、还有什么角度没人说。每条结论都标注回答编号，点一下就能打开知乎原回答。
 
