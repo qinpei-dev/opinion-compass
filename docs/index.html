@@ -247,13 +247,17 @@ async function setupLive(){
     const m = v.match(/question\/(\d+)/) || v.match(/^(\d{6,})$/);
     if (m) { const h = hotList.find(q => q.id === m[1]); location.hash = `#/live/${m[1]}` + (h ? `?t=${encodeURIComponent(h.title)}` : ''); return; }
     picks.innerHTML = '<span class="lb">搜索中…</span>';
-    // 搜索接口每次只返回 10 条且多为文章：换几种问法并行搜，合并其中的「问题」
-    const k = v.replace(/\s+/g, '');
-    const lists = await Promise.all([v, k, `如何看待${k}`, `${k} 怎么看`, `${k} 为什么`].map(x => fetch(API + '/api/search?q=' + encodeURIComponent(x)).then(r => r.json()).catch(() => [])));
+    // 搜索接口每次只返回 10 条且多为文章：换几种问法依次搜（并发会触发频率限制），边搜边显示
+    const k = v.replace(/\s+/g, ''), first = v.trim().split(/\s+/)[0];
+    const variants = [...new Set([v, k, `如何看待${k}`, `${k} 为什么`, first, `如何看待${first}`])];
     const merged = new Map();
-    lists.flat().forEach(q => { const m = merged.get(q.id); if (m) m.hits += q.hits; else merged.set(q.id, { ...q }); });
-    const qs = [...merged.values()].sort((a, b) => b.hits - a.hits);
-    qs.length ? showPicks('找到这些问题，点一个开始：', qs.slice(0, 8)) : picks.innerHTML = '<span class="lb">没找到相关问题，换个关键词，或直接粘贴问题链接</span>';
+    for (const [i, x] of variants.entries()) {
+      const qs = await fetch(API + '/api/search?q=' + encodeURIComponent(x)).then(r => r.ok ? r.json() : []).catch(() => []);
+      qs.forEach(q => { const m = merged.get(q.id); if (m) m.hits += q.hits; else merged.set(q.id, { ...q }); });
+      const all = [...merged.values()];
+      if (all.length) showPicks(i < variants.length - 1 ? '找到这些问题（还在继续搜）：' : '找到这些问题，点一个开始：', all.slice(0, 10));
+    }
+    if (!merged.size) picks.innerHTML = '<span class="lb">没找到相关问题，换个关键词，或直接粘贴问题链接</span>';
   };
 }
 
