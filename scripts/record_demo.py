@@ -3,7 +3,6 @@
 import shutil
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -51,12 +50,11 @@ with sync_playwright() as p:
         viewport={"width": W, "height": H},
         device_scale_factor=2,
         record_video_dir=str(TMP),
-        record_video_size={"width": W * 2, "height": H * 2},
+        record_video_size={"width": W, "height": H},
         locale="zh-CN",
     )
     ctx.add_init_script(OVERLAY)
     page = ctx.new_page()
-    t0 = time.monotonic()
     page.goto(SITE)
     page.wait_for_selector(".qcard")
     page.mouse.move(640, 300)
@@ -114,37 +112,20 @@ with sync_playwright() as p:
     ref = page.locator("#camp-0 .ref").first
     rb = ref.bounding_box()
     glide(page, rb["x"] + rb["width"] / 2, rb["y"] + rb["height"] / 2)
-    cap(page, "点击角标，直接打开知乎原回答", 1800)
-    t_click = time.monotonic() - t0 + 0.4
+    cap(page, "点击角标，就在新标签页打开这条知乎原回答，回到社区读全文", 3800)
     with ctx.expect_page() as pop:
         ref.click()
-    answer = pop.value
-    answer.wait_for_load_state("domcontentloaded")
-    answer.wait_for_timeout(5000)
-    answer.close()
-    t_back = time.monotonic() - t0
-    page.wait_for_timeout(500)
+    pop.value.close()
+    page.wait_for_timeout(800)
     cap(page, "观点罗盘 · 看懂知乎热榜上在吵什么", 3000)
-    main_video = page.video
-    pop_video = answer.video
+    main_path = Path(page.video.path())
     ctx.close()
     browser.close()
 
-main_path = Path(main_video.path())
-pop_path = Path(pop_video.path())
 shutil.copy(main_path, TMP / "main.webm")
-shutil.copy(pop_path, TMP / "answer.webm")
-print("main", main_path, "answer", pop_path)
-fc = (
-    f"[0:v]trim=0:{t_click:.2f},setpts=PTS-STARTPTS[a];"
-    f"[1:v]trim=0.3,setpts=PTS-STARTPTS,scale={W*2}:{H*2}[b];"
-    f"[0:v]trim=start={t_back:.2f},setpts=PTS-STARTPTS[c];"
-    "[a][b][c]concat=n=3:v=1:a=0,format=yuv420p[v]"
-)
 subprocess.run(
-    ["ffmpeg", "-y", "-loglevel", "error", "-i", str(TMP / "main.webm"), "-i", str(TMP / "answer.webm"),
-     "-filter_complex", fc, "-map", "[v]", "-c:v", "libx264", "-crf", "20", "-preset", "medium",
-     "-movflags", "+faststart", str(ROOT / "观点罗盘-演示.mp4")],
+    ["ffmpeg", "-y", "-loglevel", "error", "-i", str(TMP / "main.webm"), "-vf", "scale=1920:1080:flags=lanczos,format=yuv420p",
+     "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-movflags", "+faststart", str(ROOT / "观点罗盘-演示.mp4")],
     check=True,
 )
 print("done")
