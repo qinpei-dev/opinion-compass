@@ -89,7 +89,23 @@ details.srcs summary{cursor:pointer;font-weight:600}
 .srcs .id{flex:none;width:40px;font-weight:700;color:var(--brand)}
 .legend-types{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mute);margin-bottom:10px}
 footer{color:var(--mute);font-size:12.5px;padding:30px 0 50px;border-top:1px solid var(--line);margin-top:30px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:22px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+.stat b{display:block;font-size:24px;line-height:1.2;color:var(--ink);font-variant-numeric:tabular-nums}
+.stat span{font-size:12.5px;color:var(--mute)}
+.types{display:flex;gap:6px;flex-wrap:wrap}
+.types .badge{font-size:11px;padding:0 7px}
+.trust{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding-bottom:44px}
+.trust div{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:16px 18px}
+.trust h4{margin:0 0 6px;font-size:15px}
+.trust p{margin:0;font-size:13.5px;color:var(--sub)}
+.hero{position:relative}
+.hero-art{position:absolute;right:0;top:34px;width:190px;height:190px;opacity:.95}
+.hero h1,.hero p{position:relative;z-index:1}
+@media (max-width:860px){.hero-art{display:none}}
 @media (max-width:700px){
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .trust{grid-template-columns:1fr}
   .hero h1{font-size:24px}
   .two{grid-template-columns:1fr}
   header.top .tag{display:none}
@@ -129,9 +145,25 @@ async function home(){
   document.title = '观点罗盘 · 看懂知乎热榜上在吵什么';
   app.innerHTML = `
   <section class="hero">
+    <svg class="hero-art" viewBox="0 0 200 200" aria-hidden="true">
+      <circle cx="100" cy="100" r="92" fill="#fff" stroke="#e6e8ec" stroke-width="2"/>
+      <circle cx="100" cy="100" r="70" fill="none" stroke="#1772f6" stroke-width="16" stroke-dasharray="176 264" transform="rotate(-90 100 100)"/>
+      <circle cx="100" cy="100" r="70" fill="none" stroke="#f0663b" stroke-width="16" stroke-dasharray="132 308" stroke-dashoffset="-180" transform="rotate(-90 100 100)"/>
+      <circle cx="100" cy="100" r="70" fill="none" stroke="#12a37f" stroke-width="16" stroke-dasharray="70 370" stroke-dashoffset="-316" transform="rotate(-90 100 100)"/>
+      <circle cx="100" cy="100" r="70" fill="none" stroke="#9a5cf0" stroke-width="16" stroke-dasharray="46 394" stroke-dashoffset="-390" transform="rotate(-90 100 100)"/>
+      <path d="M100 48l9 52h-18z" fill="#1a1d23"/><path d="M100 152l-9-52h18z" fill="#ffb199"/>
+      <circle cx="100" cy="100" r="6" fill="#fff" stroke="#1a1d23" stroke-width="2"/>
+      <text x="100" y="20" text-anchor="middle" font-size="11" fill="#8a909c">N</text>
+    </svg>
     <h1>热榜上吵成一团？<br><em>AI 帮你读完全部回答</em>，画出这场讨论的观点地图。</h1>
     <p>观点罗盘读完一个知乎问题下的上百条回答，告诉你：这里分成了哪几派、各派凭什么、真正的分歧在哪、大家其实同意什么、还有什么角度没人说。每条结论都能点回原回答。</p>
     <div class="how"><span><b>1</b>读取问题下 ≤100 条回答</span><span><b>2</b>大模型聚类立场</span><span><b>3</b>区分事实 / 价值 / 定义分歧</span><span><b>4</b>逐条校验出处编号</span></div>
+    <div class="stats">
+      <div class="stat"><b>${list.length}</b><span>个热榜争议问题</span></div>
+      <div class="stat"><b>${list.reduce((a,q)=>a+q.n,0)}</b><span>条知乎回答被读完</span></div>
+      <div class="stat"><b>${list.reduce((a,q)=>a+q.camps.length,0)}</b><span>个立场阵营</span></div>
+      <div class="stat"><b>${list.reduce((a,q)=>a+q.refs,0)}</b><span>处出处引用，全部可点回原回答</span></div>
+    </div>
   </section>
   <div class="sec-title">今日热榜 · 已分析 ${list.length} 个问题</div>
   <div class="grid">${list.map(q => `
@@ -140,8 +172,15 @@ async function home(){
       ${bar(q.camps)}
       <div class="chips">${q.camps.map((c,i)=>`<span class="chip"><span class="dot" style="background:${COLORS[i%5]}"></span>${esc(c.name)}</span>`).join('')}</div>
       <div class="ess">${esc(q.one_line)}</div>
+      <div class="types">${[...new Set(q.types)].map(t=>`<span class="badge" style="background:${TYPE[t]||'#888'}">${esc(t)}</span>`).join('')}</div>
       <div class="meta"><span>分析 ${q.n} 条回答</span><span>${q.camps.length} 个阵营</span><span>${esc(q.analyzed_at.slice(5,10))}</span></div>
     </a>`).join('')}
+  </div>
+  <div class="sec-title">为什么可信</div>
+  <div class="trust">
+    <div><h4>📎 每条观点都有出处</h4><p>论据和共识都挂着回答编号，悬停看摘要，点击回到知乎原回答，读者可以自己核对。</p></div>
+    <div><h4>🛡️ 编号逐条校验</h4><p>大模型给出的引用编号会和真实回答逐个比对，不存在的编号直接删掉，没有出处的论据不展示。</p></div>
+    <div><h4>🧭 只画结构，不下结论</h4><p>罗盘不替你判断谁对，只帮你看清有几派、分歧在哪；想深入，就回知乎读全文、写回答。</p></div>
   </div>`;
   window.scrollTo(0,0);
 }

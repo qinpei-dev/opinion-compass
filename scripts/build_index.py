@@ -14,6 +14,8 @@ for p in DATA.glob("*.json"):
         "id": d["id"], "title": d["title"], "one_line": r["one_line"], "n": len(d["items"]),
         "analyzed_at": d["analyzed_at"],
         "camps": [{"name": c["name"], "members": c.get("members", [])} for c in r["camps"]],
+        "types": [x["type"] for x in r["disagreements"]],
+        "refs": sum(len(a["refs"]) for c in r["camps"] for a in c["arguments"]) + sum(len(c["refs"]) for c in r["consensus"]),
     })
 rows.sort(key=lambda x: x["analyzed_at"], reverse=True)
 (DATA / "index.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
