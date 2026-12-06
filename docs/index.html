@@ -251,28 +251,27 @@ async function setupLive(){
   };
 }
 
-const STEPS = [['answers','读取问题下的回答'],['llm','大模型梳理立场'],['verify','逐条校验出处编号'],['facts','知乎直答核查事实']];
+const STEPS = [['answers','读取问题下的回答'],['llm','大模型梳理立场'],['verify','逐条校验出处编号'],['facts','生成罗盘，随后知乎直答核查事实']];
 async function live(qid, title){
   document.title = '分析中 · 观点罗盘';
   app.innerHTML = `<a class="back" href="#/">← 返回热榜</a><div class="prog"><h1 id="pt">${esc(title || '知乎问题 ' + qid)}</h1><ol>${STEPS.map(([k,t])=>`<li id="st-${k}"><i></i><span>${t}</span></li>`).join('')}</ol><div class="err" id="perr"></div></div>`;
   const mark = k => { let hit = false; for (const [s] of STEPS) { const li = document.getElementById('st-'+s); if (!li) continue; if (s === k) { hit = true; li.className = 'on'; } else if (!hit) { li.className = 'ok'; li.querySelector('i').textContent = '✓'; } } };
-  const r = await fetch(`${API}/api/analyze?q=${qid}&title=${encodeURIComponent(title || '')}`);
-  const rd = r.body.getReader(), dec = new TextDecoder();
-  let buf = '', doc = null;
+  let since = 0, doc = null;
   for (;;) {
-    const { value, done } = await rd.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    let i;
-    while ((i = buf.indexOf('\n')) >= 0) {
-      const ev = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
-      if (!location.hash.includes(qid)) return;
+    let r;
+    try { r = await fetch(`${API}/api/job?q=${qid}&since=${since}&title=${encodeURIComponent(title || '')}`).then(x => x.json()); }
+    catch (e) { await new Promise(ok => setTimeout(ok, 2000)); continue; }
+    if (!location.hash.includes(qid)) return;
+    for (const ev of r.events) {
       if (ev.step === 'error') { const e = document.getElementById('perr'); if (e) e.textContent = ev.msg; else alert(ev.msg); return; }
       if (ev.step === 'title') { const t = document.getElementById('pt'); if (t) t.textContent = ev.title; }
-      if (['answers','llm','verify'].includes(ev.step)) mark(ev.step); if (ev.step === 'llm') { const sp = document.querySelector('#st-llm span'); if (sp) sp.textContent = ev.msg + '（约 30–60 秒）'; }
-      if (ev.step === 'result') { doc = ev.doc; cache[`data/${qid}.json`] = Promise.resolve(doc); history.replaceState(null, '', `#/q/${qid}`); render(doc, !ev.cached && !doc.facts); }
-      if (ev.step === 'done' && ev.facts && doc && !doc.facts) { doc.facts = ev.facts; const slot = document.getElementById('factsSlot'); if (slot) slot.outerHTML = factsHTML(doc); }
+      if (['answers','llm','verify'].includes(ev.step)) mark(ev.step);
+      if (ev.step === 'llm') { const sp = document.querySelector('#st-llm span'); if (sp) sp.textContent = ev.msg + '（约 30–60 秒）'; }
+      if (ev.step === 'result') { doc = ev.doc; cache[`data/${qid}.json`] = Promise.resolve(doc); history.replaceState(null, '', `#/q/${qid}`); render(doc, !doc.facts); }
+      if (ev.step === 'facts' && doc) { const slot = document.getElementById('factsSlot'); if (ev.facts) { doc.facts = ev.facts; if (slot) slot.outerHTML = factsHTML(doc); } else if (slot) slot.remove(); }
     }
+    since = r.next;
+    if (r.done) return;
   }
 }
 

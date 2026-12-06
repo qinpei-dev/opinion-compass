@@ -1,25 +1,24 @@
 // 观点罗盘实时分析服务：托管 docs/ 静态页 + /api/*。纯 Node，无依赖。
-// 需要密钥 ZHIHU_ACCESS_SECRET、LLM_BASE_URL、LLM_API_KEY（环境变量或 .env，不入库）
+// 需要 .env：ZHIHU_ACCESS_SECRET、LLM_BASE_URL、LLM_API_KEY（不入库）
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STATIC = fs.existsSync(path.join(HERE, "docs")) ? path.join(HERE, "docs") : path.join(HERE, "..", "docs");
-const CACHE = path.join(HERE, "cache");
+// 云函数只有临时目录可写
+const CACHE = path.join(os.tmpdir(), "opinion-compass-cache");
 fs.mkdirSync(CACHE, { recursive: true });
-// 密钥优先读环境变量；本地开发时回退到同目录或上级目录的 .env
+// 密钥放在同目录或上级目录的 .env（不入库）
 const envFile = [path.join(HERE, ".env"), path.join(HERE, "..", ".env")].find((f) => fs.existsSync(f));
-const ENV = {
-  ...(envFile
-    ? Object.fromEntries(fs.readFileSync(envFile, "utf8").split("\n").filter((l) => l.includes("=")).map((l) => {
-        const i = l.indexOf("=");
-        return [l.slice(0, i).trim(), l.slice(i + 1).trim()];
-      }))
-    : {}),
-  ...Object.fromEntries(["ZHIHU_ACCESS_SECRET", "LLM_BASE_URL", "LLM_API_KEY"].filter((k) => process.env[k]).map((k) => [k, process.env[k]])),
-};
+const ENV = Object.fromEntries(
+  (envFile ? fs.readFileSync(envFile, "utf8") : "").split("\n").filter((l) => l.includes("=")).map((l) => {
+    const i = l.indexOf("=");
+    return [l.slice(0, i).trim(), l.slice(i + 1).trim()];
+  }),
+);
 const ZHIHU = "https://developer.zhihu.com";
 const MODEL = "deepseek-flash";
 const DAILY_LIMIT = 40; // 问题回答接口 100 次/天，每次分析 2 次
@@ -127,7 +126,7 @@ async function search(q) {
 
 // ---------- 分析 ----------
 const day = { date: "", count: 0 };
-const running = new Map(); // qid -> Promise，同一问题并发请求只跑一次
+const running = new Map(); // qid -> 后台任务，同一问题只跑一次
 
 async function analyze(qid, title, emit) {
   const url = `https://www.zhihu.com/question/${qid}`;
@@ -183,55 +182,65 @@ async function analyze(qid, title, emit) {
   saveDoc(doc);
   emit({ step: "result", doc });
 
-  emit({ step: "facts", msg: "知乎直答核查事实分歧" });
-  const dis = result.disagreements.filter((d) => d.type === "事实分歧");
-  const topics = (dis.length ? dis : result.disagreements)
-    .map((d) => `- [${d.type}] ${d.topic}：` + Object.entries(d.sides).map(([k, v]) => `${k}认为${v}`).join("；"))
-    .join("\n");
-  const zd = await zhida(FACT_PROMPT(title, result.one_line, topics));
-  doc.facts = { model: zd.model, at: now, items: JSON.parse(zd.text.match(/\{[\s\S]*\}/)[0]).items };
-  saveDoc(doc);
-  emit({ step: "done", facts: doc.facts });
+  emit({ step: "facts_start", msg: "知乎直答核查事实分歧" });
+  try {
+    doc.facts = await facts({ id: qid, title, one_line: result.one_line, disagreements: result.disagreements });
+    emit({ step: "facts", facts: doc.facts });
+  } catch (e) {
+    emit({ step: "facts", facts: null, msg: e.message });
+  }
 }
 
-async function handleAnalyze(req, res, q) {
-  res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-cache", ...CORS });
-  const emit = (o) => res.write(JSON.stringify(o) + "\n");
-  const qid = (String(q.get("q") || "").match(/question\/(\d+)/) || String(q.get("q") || "").match(/^(\d{6,})$/) || [])[1];
-  if (!qid) return res.end(JSON.stringify({ step: "error", msg: "请输入知乎问题链接，形如 zhihu.com/question/123…" }) + "\n");
-  const cached = readDoc(qid);
-  if (cached) {
-    emit({ step: "result", doc: cached, cached: true });
-    return res.end(JSON.stringify({ step: "done", facts: cached.facts }) + "\n");
-  }
-  const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
-  if (day.date !== today) Object.assign(day, { date: today, count: 0 });
-  if (!running.has(qid)) {
+async function facts(d) {
+  const dis = d.disagreements.filter((x) => x.type === "事实分歧");
+  const topics = (dis.length ? dis : d.disagreements)
+    .map((x) => `- [${x.type}] ${x.topic}：` + Object.entries(x.sides).map(([k, v]) => `${k}认为${v}`).join("；"))
+    .join("\n");
+  const zd = await zhida(FACT_PROMPT(d.title, d.one_line, topics));
+  const now = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
+  const f = { model: zd.model, at: now, items: JSON.parse(zd.text.match(/\{[\s\S]*\}/)[0]).items };
+  const doc = readDoc(d.id);
+  if (doc && !doc.facts) saveDoc({ ...doc, facts: f });
+  return f;
+}
+
+// 长轮询：AiWorks 网关会缓冲响应且单次请求约 30 秒上限，所以分析在后台跑，
+// 前端反复请求 /api/job?q=&since=N，每次最多等 20 秒拿到新进度。
+async function handleJob(q) {
+  const raw = String(q.get("q") || "");
+  const qid = (raw.match(/question\/(\d+)/) || raw.match(/^(\d{6,})$/) || [])[1];
+  if (!qid) return { events: [{ step: "error", msg: "请输入知乎问题链接，形如 zhihu.com/question/123…" }], next: 1, done: true };
+  const since = Number(q.get("since") || 0);
+  let job = running.get(qid);
+  if (!job) {
+    const cached = readDoc(qid);
+    if (cached) return { events: [{ step: "result", doc: cached, cached: true }, ...(cached.facts ? [{ step: "facts", facts: cached.facts }] : [])], next: 2, done: true };
+    const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+    if (day.date !== today) Object.assign(day, { date: today, count: 0 });
     if (day.count >= DAILY_LIMIT)
-      return res.end(JSON.stringify({ step: "error", msg: "今天的实时分析额度已用完，明天再来，或先看已分析的热榜问题" }) + "\n");
+      return { events: [{ step: "error", msg: "今天的实时分析额度已用完，明天再来，或先看已分析的热榜问题" }], next: 1, done: true };
     day.count++;
-    const events = [];
-    const subs = new Set();
-    const p = analyze(qid, q.get("title") || "", (o) => { events.push(o); subs.forEach((f) => f(o)); })
-      .catch((e) => { const o = { step: "error", msg: `分析失败：${e.message}` }; events.push(o); subs.forEach((f) => f(o)); })
-      .finally(() => running.delete(qid));
-    running.set(qid, { events, subs, p });
+    job = { events: [], done: false, wake: new Set() };
+    const push = (o) => { job.events.push(o); job.wake.forEach((f) => f()); };
+    analyze(qid, q.get("title") || "", push)
+      .catch((e) => push({ step: "error", msg: `分析失败：${e.message}` }))
+      .finally(() => { job.done = true; job.wake.forEach((f) => f()); setTimeout(() => running.delete(qid), 10 * 60e3); });
+    running.set(qid, job);
   }
-  const job = running.get(qid);
-  job.events.forEach(emit);
-  job.subs.add(emit);
-  await job.p;
-  job.subs.delete(emit);
-  res.end();
+  if (job.events.length <= since && !job.done) {
+    await new Promise((r) => { const t = setTimeout(done, 20000); function done() { clearTimeout(t); job.wake.delete(done); r(); } job.wake.add(done); });
+  }
+  return { events: job.events.slice(since), next: job.events.length, done: job.done };
 }
 
 // ---------- HTTP ----------
-const CORS = { "Access-Control-Allow-Origin": "*" };
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type" };
 const TYPES = { ".html": "text/html; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".mp4": "video/mp4", ".js": "text/javascript" };
 const json = (res, code, o) => { res.writeHead(code, { "Content-Type": TYPES[".json"], ...CORS }); res.end(JSON.stringify(o)); };
 
 http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
+  if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
   try {
     if (u.pathname === "/api/health") return json(res, 200, { ok: true, left: DAILY_LIMIT - (day.date ? day.count : 0) });
     if (u.pathname === "/api/hot") return json(res, 200, await hot());
@@ -240,7 +249,7 @@ http.createServer(async (req, res) => {
       const d = readDoc(String(u.searchParams.get("id") || "").replace(/\D/g, ""));
       return d ? json(res, 200, d) : json(res, 404, { msg: "not found" });
     }
-    if (u.pathname === "/api/analyze") return await handleAnalyze(req, res, u.searchParams);
+    if (u.pathname === "/api/job") return json(res, 200, await handleJob(u.searchParams));
   } catch (e) {
     return json(res, 500, { msg: e.message });
   }
