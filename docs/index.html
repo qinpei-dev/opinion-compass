@@ -238,13 +238,14 @@ async function setupLive(){
   document.getElementById('left').textContent = `今日还可实时分析 ${h.left} 个新问题；已分析过的问题秒开。`;
   const picks = document.getElementById('picks');
   const showPicks = (label, qs) => picks.innerHTML = `<span class="lb">${label}</span>` + qs.map(q => `<a href="#/live/${q.id}?t=${encodeURIComponent(q.title)}" title="${esc(q.title)}">${q.done?'✓ ':''}${esc(q.title.length>22?q.title.slice(0,22)+'…':q.title)}</a>`).join('');
-  fetch(API + '/api/hot').then(r => r.json()).then(qs => showPicks('试试今日热榜：', qs.filter(q => !q.done).slice(0, 6))).catch(() => {});
+  let hotList = [];
+  fetch(API + '/api/hot').then(r => r.json()).then(qs => { hotList = qs; showPicks('试试今日热榜：', qs.filter(q => !q.done).slice(0, 6)); }).catch(() => {});
   document.getElementById('lf').onsubmit = async e => {
     e.preventDefault();
     const v = document.getElementById('lq').value.trim();
     if (!v) return;
     const m = v.match(/question\/(\d+)/) || v.match(/^(\d{6,})$/);
-    if (m) { location.hash = `#/live/${m[1]}`; return; }
+    if (m) { const h = hotList.find(q => q.id === m[1]); location.hash = `#/live/${m[1]}` + (h ? `?t=${encodeURIComponent(h.title)}` : ''); return; }
     picks.innerHTML = '<span class="lb">搜索中…</span>';
     const qs = await fetch(API + '/api/search?q=' + encodeURIComponent(v)).then(r => r.json()).catch(() => []);
     qs.length ? showPicks('找到这些问题，点一个开始：', qs.slice(0, 8)) : picks.innerHTML = '<span class="lb">没找到相关问题，换个关键词，或直接粘贴问题链接</span>';

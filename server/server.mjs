@@ -142,12 +142,15 @@ async function analyze(qid, title, emit) {
   }
   if (!answers.length) throw new Error("这个问题下还没有可分析的回答");
 
-  if (!title) {
-    // 接口不返回问题标题：用第一条回答的开头去知乎搜索，找回所属问题的标题
-    const hit = (await zhihu("/api/v1/content/zhihu_search", { Query: answers[0].Summary.slice(0, 40), Count: 10 })).Items
+  if (!title) title = (hotCache.items.find((x) => x.id === qid) || {}).title || "";
+  // 接口不返回问题标题：用几条回答的开头去知乎搜索，找回所属问题的标题
+  for (const a of answers.slice(0, 4)) {
+    if (title) break;
+    const hit = (await zhihu("/api/v1/content/zhihu_search", { Query: a.Summary.slice(0, 30), Count: 10 })).Items
       .find((it) => it.Url.includes(`question/${qid}`));
-    title = hit ? cleanTitle(hit.Title) : `知乎问题 ${qid}`;
+    if (hit) title = cleanTitle(hit.Title);
   }
+  title ||= `知乎问题 ${qid}`;
   emit({ step: "title", title });
 
   const votes = {};
